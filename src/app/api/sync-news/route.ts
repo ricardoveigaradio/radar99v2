@@ -14,6 +14,7 @@ import { synthesizeArticleForRadio } from "@/lib/ai/geminiClient";
 import type { EditorialCategory, NewsItem, SyncLog } from "@/types";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function POST() {
   const startedAt = new Date().toISOString();
@@ -24,15 +25,16 @@ export async function POST() {
 
     const scrapeSummary = await runResilientScraper(activeSources);
 
-    // Atualizar o status individual de cada fonte no banco
-    for (const res of scrapeSummary.resultsBySource) {
-      if (res.error) {
-        const status = res.error.is_login_wall ? "login_wall" : "error";
-        await updateSourceStatus(res.source.id, status, res.error.message);
-      } else {
-        await updateSourceStatus(res.source.id, "ok", null);
-      }
-    }
+    // Atualizar o status individual de cada fonte no banco em paralelo
+    await Promise.allSettled(
+      scrapeSummary.resultsBySource.map((res) => {
+        if (res.error) {
+          const status = res.error.is_login_wall ? "login_wall" : "error";
+          return updateSourceStatus(res.source.id, status, res.error.message);
+        }
+        return updateSourceStatus(res.source.id, "ok", null);
+      })
+    );
 
     // Filtrar candidatos inéditos e dentro dos últimos 5 dias (AC 2.2 e AC 2.4)
     const unseenArticles = [];
@@ -50,8 +52,8 @@ export async function POST() {
       }
 
       unseenArticles.push(raw);
-      // Limitar lote por sincronização para manter latência baixa no estúdio
-      if (unseenArticles.length >= 14) {
+      // Limitar lote por sincronização para manter latência baixa no estúdio e serverless
+      if (unseenArticles.length >= 10) {
         break;
       }
     }
@@ -59,8 +61,20 @@ export async function POST() {
     const approvedItems: NewsItem[] = [];
     const capturedAtIso = new Date().toISOString();
 
-    for (const candidate of unseenArticles) {
-      const { synthesis, needsReview } = await synthesizeArticleForRadio(candidate);
+    const synthesisResults = await Promise.allSettled(
+      unseenArticles.map(async (candidate) => {
+        const result = await synthesizeArticleForRadio(candidate);
+        return { candidate, ...result };
+      })
+    );
+
+    for (const settled of synthesisResults) {
+      if (settled.status !== "fulfilled") {
+        discardedCount++;
+        continue;
+      }
+
+      const { candidate, synthesis, needsReview } = settled.value;
 
       if (
         !synthesis.aprovado ||
