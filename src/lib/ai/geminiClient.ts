@@ -162,7 +162,7 @@ DATA PUBLICAÇÃO: ${article.pubDate}
 Analise a matéria acima e retorne o JSON estruturado conforme o schema.`;
 
         const response = await ai.models.generateContent({
-          model: "gemini-1.5-flash",
+          model: "gemini-2.5-flash",
           contents: userPrompt,
           config: {
             systemInstruction: RADIO_SYSTEM_PROMPT,

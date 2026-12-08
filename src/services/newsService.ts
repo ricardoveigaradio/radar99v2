@@ -1,4 +1,5 @@
 import fs from "fs";
+import os from "os";
 import path from "path";
 import crypto from "crypto";
 import { subDays, isAfter, parseISO } from "date-fns";
@@ -12,14 +13,31 @@ interface LocalDatabaseSchema {
   syncLogs: SyncLog[];
 }
 
-const LOCAL_DB_PATH = path.join(process.cwd(), ".radar99-data.json");
+const USE_TMP_DIR = Boolean(
+  process.env.K_SERVICE ||
+    process.env.VERCEL ||
+    process.env.RENDER ||
+    process.env.FIREBASE_APP_HOSTING ||
+    process.env.NODE_ENV === "production"
+);
+
+const LOCAL_DB_PATH = USE_TMP_DIR
+  ? path.join(os.tmpdir(), ".radar99-data.json")
+  : path.join(process.cwd(), ".radar99-data.json");
+
+let memoryFallbackDb: LocalDatabaseSchema | null = null;
 
 function readLocalDb(): LocalDatabaseSchema {
+  if (memoryFallbackDb) {
+    return memoryFallbackDb;
+  }
+
   try {
     if (fs.existsSync(LOCAL_DB_PATH)) {
       const raw = fs.readFileSync(LOCAL_DB_PATH, "utf-8");
       const parsed = JSON.parse(raw) as LocalDatabaseSchema;
       if (parsed && Array.isArray(parsed.sources) && Array.isArray(parsed.news)) {
+        memoryFallbackDb = parsed;
         return parsed;
       }
     }
@@ -58,6 +76,7 @@ function readLocalDb(): LocalDatabaseSchema {
 }
 
 function writeLocalDb(data: LocalDatabaseSchema): void {
+  memoryFallbackDb = data;
   try {
     fs.writeFileSync(LOCAL_DB_PATH, JSON.stringify(data, null, 2), "utf-8");
   } catch (error) {

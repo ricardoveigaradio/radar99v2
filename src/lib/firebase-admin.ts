@@ -12,6 +12,15 @@ function hasServiceAccountFile(): boolean {
   }
 }
 
+function isRunningOnGoogleCloud(): boolean {
+  return Boolean(
+    process.env.K_SERVICE ||
+      process.env.FIREBASE_CONFIG ||
+      process.env.FIREBASE_APP_HOSTING ||
+      process.env.GOOGLE_CLOUD_PROJECT
+  );
+}
+
 export function isFirebaseAdminConfigured(): boolean {
   if (hasServiceAccountFile()) {
     return true;
@@ -21,13 +30,17 @@ export function isFirebaseAdminConfigured(): boolean {
   const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
   const privateKey = process.env.FIREBASE_PRIVATE_KEY;
 
-  return Boolean(
+  if (
     projectId &&
-      clientEmail &&
-      privateKey &&
-      !privateKey.includes("SUA_CHAVE_PRIVADA_AQUI") &&
-      privateKey.includes("BEGIN PRIVATE KEY")
-  );
+    clientEmail &&
+    privateKey &&
+    !privateKey.includes("SUA_CHAVE_PRIVADA_AQUI") &&
+    privateKey.includes("BEGIN PRIVATE KEY")
+  ) {
+    return true;
+  }
+
+  return isRunningOnGoogleCloud();
 }
 
 function getFirebaseAdminApp(): admin.app.App | null {
@@ -48,16 +61,32 @@ function getFirebaseAdminApp(): admin.app.App | null {
       });
     }
 
-    const projectId = process.env.FIREBASE_PROJECT_ID;
+    const projectId =
+      process.env.FIREBASE_PROJECT_ID ||
+      process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ||
+      process.env.GOOGLE_CLOUD_PROJECT;
     const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
     const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n");
 
+    if (
+      projectId &&
+      clientEmail &&
+      privateKey &&
+      privateKey.includes("BEGIN PRIVATE KEY")
+    ) {
+      return admin.initializeApp({
+        credential: admin.credential.cert({
+          projectId,
+          clientEmail,
+          privateKey,
+        }),
+      });
+    }
+
+    // Application Default Credentials (Cloud Run / Firebase App Hosting)
     return admin.initializeApp({
-      credential: admin.credential.cert({
-        projectId,
-        clientEmail,
-        privateKey,
-      }),
+      credential: admin.credential.applicationDefault(),
+      projectId: projectId || undefined,
     });
   } catch (error) {
     console.error("[FirebaseAdmin] Falha ao inicializar SDK Admin:", error);
