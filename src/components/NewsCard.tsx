@@ -56,6 +56,34 @@ function formatDateTimeShort(isoString: string): string {
   return "";
 }
 
+function formatConciseLead(rawLead: string, maxChars = 230): string {
+  const normalized = rawLead.replace(/\s+/g, " ").trim();
+  if (normalized.length <= maxChars) {
+    return normalized;
+  }
+
+  const sentences = normalized.match(/[^.!?]+[.!?]+/g);
+  if (sentences && sentences.length > 0) {
+    let combined = "";
+    for (const sentence of sentences) {
+      const next = combined ? `${combined} ${sentence.trim()}` : sentence.trim();
+      if (next.length <= maxChars) {
+        combined = next;
+      } else {
+        break;
+      }
+    }
+    if (combined.length >= 65) {
+      return combined;
+    }
+  }
+
+  const sliced = normalized.slice(0, maxChars - 1);
+  const lastSpace = sliced.lastIndexOf(" ");
+  const cleanCut = lastSpace > 80 ? sliced.slice(0, lastSpace) : sliced;
+  return `${cleanCut.replace(/[,;:\-–—]+$/, "").trim()}...`;
+}
+
 export function NewsCard({
   item,
   fontSize,
@@ -63,9 +91,10 @@ export function NewsCard({
   onCopiedToast,
 }: NewsCardProps) {
   const [copied, setCopied] = useState(false);
+  const conciseLead = formatConciseLead(item.radio_lead);
 
   const handleCopyForBroadcast = async () => {
-    const broadcastScript = `${item.radio_headline}.\n\n${item.radio_lead}\n\n(Fonte: ${item.source_name})`;
+    const broadcastScript = `${item.radio_headline}.\n\n${conciseLead}\n\n(Fonte: ${item.source_name})`;
     try {
       await navigator.clipboard.writeText(broadcastScript);
       setCopied(true);
@@ -126,20 +155,20 @@ export function NewsCard({
         </div>
       </div>
 
-      {/* Manchete Adaptada em Destaque (Negrito Alto Contraste) */}
-      <h2 className="text-lg sm:text-xl font-extrabold text-white leading-snug mb-3 tracking-tight">
+      {/* Manchete Adaptada em Destaque (Maior e Negrito Forte) */}
+      <h2 className="text-xl sm:text-2xl font-black text-white leading-tight mb-2.5 tracking-tight">
         {item.radio_headline}
       </h2>
 
-      {/* Lead Radiofônico com Tamanho Tipográfico Dinâmico (- Aa +) e Entrelinha de Locução */}
+      {/* Lead Radiofônico Curto (2 a 3 linhas) com Tamanho Dinâmico (- Aa +) */}
       <p
         style={{
           fontSize: `${fontSize}px`,
-          lineHeight: 1.65,
+          lineHeight: 1.55,
         }}
-        className="text-zinc-200 font-normal tracking-wide mb-5 select-text"
+        className="text-zinc-300 font-normal tracking-wide mb-5 select-text line-clamp-3"
       >
-        {item.radio_lead}
+        {conciseLead}
       </p>
 
       {/* Rodapé do Card: Capturada às HH:mm + Fonte original ↗ + Botões de Ação ao Vivo */}

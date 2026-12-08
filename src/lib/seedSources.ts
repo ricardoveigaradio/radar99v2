@@ -137,7 +137,7 @@ export function getInitialSeedNews(): NewsItem[] {
       radio_headline:
         "Ministério da Educação amplia Pé-de-Meia para mais um milhão de alunos da rede pública",
       radio_lead:
-        "O Ministério da Educação anunciou nesta semana a ampliação do programa Pé-de-Meia para mais um milhão de estudantes do ensino médio público em todo o país. A iniciativa garante o depósito mensal de duzentos reais como poupança educacional para combater a evasão escolar e incentivar a conclusão dos estudos. Os novos contemplados começam a receber o benefício já no próximo calendário de pagamentos da Caixa Econômica Federal.",
+        "O Ministério da Educação ampliou o programa Pé-de-Meia para mais um milhão de estudantes do ensino médio público. A iniciativa deposita duzentos reais por mês para combater a evasão escolar.",
       source_name: "Ministério da Educação (MEC)",
       source_url: "https://www.gov.br/mec/pt-br/assuntos/noticias/pe-de-meia-ampliacao",
       published_at: oneHourAgo,
@@ -153,7 +153,7 @@ export function getInitialSeedNews(): NewsItem[] {
       radio_headline:
         "Saúde leva mutirão de vacinação para dentro das escolas públicas em todo o país",
       radio_lead:
-        "O Ministério da Saúde deu início à campanha nacional de multivacinação diretamente nas escolas da rede pública de ensino. A ação busca imunizar crianças e adolescentes menores de quinze anos contra doenças como poliomielite, sarampo, meningite e febre amarela. Os pais ou responsáveis devem enviar a caderneta de vacinação atualizada e o termo de autorização assinado para as unidades escolares.",
+        "O Ministério da Saúde iniciou a campanha de multivacinação nas escolas públicas para crianças e adolescentes menores de quinze anos. Os pais devem enviar a caderneta atualizada e a autorização assinada.",
       source_name: "Ministério da Saúde",
       source_url: "https://www.gov.br/saude/pt-br/assuntos/noticias/vacinacao-nas-escolas",
       published_at: twoHoursAgo,
@@ -169,7 +169,7 @@ export function getInitialSeedNews(): NewsItem[] {
       radio_headline:
         "Universidades públicas criam sensor rápido que detecta o vírus da dengue em quinze minutos",
       radio_lead:
-        "Pesquisadores do Jornal da USP em parceria com laboratórios federais desenvolveram um biossensor portátil capaz de diagnosticar a dengue em apenas quinze minutos. O equipamento tem custo estimado em menos de dez reais por teste e utiliza apenas uma gota de soro sanguíneo para identificar a infecção logo nos primeiros dias de sintomas. A tecnologia aguarda agora a certificação da Anvisa para distribuição nos postos do Sistema Único de Saúde.",
+        "Pesquisadores da USP criaram um biossensor portátil que detecta a dengue em quinze minutos por menos de dez reais o teste. A tecnologia aguarda aprovação da Anvisa para chegar aos postos do SUS.",
       source_name: "Jornal da USP",
       source_url: "https://jornal.usp.br/ciencias/sensor-portatil-detecta-dengue/",
       published_at: fourHoursAgo,
@@ -185,7 +185,7 @@ export function getInitialSeedNews(): NewsItem[] {
       radio_headline:
         "Mutirão ambiental planta trezentas mil árvores nativas para recuperar nascentes",
       radio_lead:
-        "O Ministério do Meio Ambiente iniciou o plantio de trezentas mil mudas de espécies nativas para proteger nascentes e matas ciliares em áreas de recarga hídrica. O projeto conta com o apoio de brigadistas, produtores rurais e estudantes de engenharia florestal das universidades federais. O objetivo principal é garantir a segurança hídrica das cidades durante o próximo período de estiagem.",
+        "O Ministério do Meio Ambiente iniciou o plantio de trezentas mil mudas nativas para proteger nascentes e matas ciliares. O objetivo é reforçar a segurança hídrica das cidades antes do período seco.",
       source_name: "Ministério do Meio Ambiente (MMA)",
       source_url: "https://www.gov.br/mma/pt-br/assuntos/noticias/recuperacao-nascentes",
       published_at: sixHoursAgo,
@@ -201,7 +201,7 @@ export function getInitialSeedNews(): NewsItem[] {
       radio_headline:
         "Circuito Universitário de Cultura abre programação gratuita com shows e teatro",
       radio_lead:
-        "O Circuito Universitário de Cultura e Arte abre nesta semana uma programação totalmente gratuita com apresentações de orquestras, teatro e cinema nacional. As atividades acontecem nos auditórios abertos à comunidade e reúnem mais de quarenta grupos artísticos estudantis e regionais. Os ingressos podem ser retirados uma hora antes de cada espetáculo na bilheteria local.",
+        "O Circuito Universitário de Cultura abre programação gratuita com orquestras, teatro e cinema nacional em auditórios abertos ao público. Os ingressos são retirados uma hora antes de cada sessão.",
       source_name: "Conexão UFRJ",
       source_url: "https://conexao.ufrj.br/cultura/mostra-universitaria-gratuita",
       published_at: eightHoursAgo,
@@ -217,7 +217,7 @@ export function getInitialSeedNews(): NewsItem[] {
       radio_headline:
         "Jogos Estudantis batem recorde com cinco mil jovens atletas inscritos na temporada",
       radio_lead:
-        "A nova edição dos Jogos Escolares e Universitários registrou recorde histórico com mais de cinco mil estudantes inscritos em dezoito modalidades olímpicas e paralímpicas. As competições de atletismo, natação, futsal e vôlei começam nesta semana nos ginásios poliesportivos da rede pública. A entrada para a torcida e familiares é gratuita em todas as arenas.",
+        "Os Jogos Escolares e Universitários bateram recorde com cinco mil atletas inscritos em dezoito modalidades olímpicas e paralímpicas. As disputas começam nesta semana com entrada gratuita para o público.",
       source_name: "Agência Brasil (EBC)",
       source_url: "https://agenciabrasil.ebc.com.br/esportes/noticia/jogos-estudantis-recorde",
       published_at: twelveHoursAgo,

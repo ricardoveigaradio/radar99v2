@@ -29,13 +29,14 @@ REGRAS ESTRITAS DE FILTRAGEM TEMÁTICA:
    - Economia especulativa ou assuntos fora das 5 editorias permitidas.
 
 REGRAS DE REDAÇÃO DO LEAD RADIOFÔNICO ("lead_radiofonico"):
-1. Redigir em PARÁGRAFO ÚNICO de 3 a 5 linhas (aproximadamente 45 a 75 palavras), respondendo quem, o quê, quando, onde e por quê.
-2. Voz ativa e ordem direta: Sujeito + Verbo + Predicado.
-3. Priorizar clareza auditiva e respiração natural no microfone: frases fluidas, sem vírgulas excessivas, sem parênteses, sem siglas obscuras e sem intercalações longas.
-4. Números ordinais e cardinais complexos devem ser convertidos POR EXTENSO para leitura imediata ao vivo (exemplo: "vinte e cinco mil estudantes", "segundo semestre", "duzentos milhões de reais").
+1. Redigir em PARÁGRAFO ÚNICO bem curto e objetivo, com NO MÁXIMO 2 a 3 linhas (entre 25 e 42 palavras, no máximo 230 caracteres, em 1 ou 2 frases diretas).
+2. Ir direto ao ponto: responder rapidamente o quê, quem e o principal impacto para o ouvinte, sem detalhes secundários ou textos longos.
+3. Voz ativa e ordem direta: Sujeito + Verbo + Predicado.
+4. Priorizar clareza auditiva e respiração natural no microfone: frases fluidas, sem vírgulas excessivas, sem parênteses, sem siglas obscuras.
+5. Números ordinais e cardinais complexos devem ser convertidos POR EXTENSO para leitura imediata ao vivo (exemplo: "vinte e cinco mil estudantes", "segundo semestre").
 
 REGRAS DO TÍTULO ("titulo_radio"):
-1. Manchete curta, direta, em voz ativa e de alto impacto informativo para o locutor bater o olho no estúdio.`;
+1. Manchete curta, forte, direta, em voz ativa e de alto impacto informativo para o locutor bater o olho no estúdio.`;
 
 const RADIO_RESPONSE_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -53,12 +54,12 @@ const RADIO_RESPONSE_SCHEMA: Schema = {
     titulo_radio: {
       type: Type.STRING,
       description:
-        "Manchete adaptada para leitura rápida no estúdio de rádio.",
+        "Manchete curta e de alto impacto adaptada para leitura rápida no estúdio de rádio.",
     },
     lead_radiofonico: {
       type: Type.STRING,
       description:
-        "Lead radiofônico em parágrafo único (3 a 5 linhas), ordem direta, números por extenso, pronto para locução.",
+        "Lead radiofônico curto de apenas 2 a 3 linhas (máximo 230 caracteres, 1 a 2 frases diretas), ordem direta e números por extenso.",
     },
   },
   required: ["aprovado", "editoria", "titulo_radio", "lead_radiofonico"],
@@ -66,6 +67,37 @@ const RADIO_RESPONSE_SCHEMA: Schema = {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Garante que o lead tenha no máximo 2 a 3 linhas (~230 caracteres), preservando frases completas sempre que possível.
+ */
+export function trimToShortRadioLead(text: string, maxChars = 230): string {
+  const normalized = text.replace(/\s+/g, " ").trim();
+  if (normalized.length <= maxChars) {
+    return normalized;
+  }
+
+  const sentences = normalized.match(/[^.!?]+[.!?]+/g);
+  if (sentences && sentences.length > 0) {
+    let combined = "";
+    for (const sentence of sentences) {
+      const next = combined ? `${combined} ${sentence.trim()}` : sentence.trim();
+      if (next.length <= maxChars) {
+        combined = next;
+      } else {
+        break;
+      }
+    }
+    if (combined.length >= 70) {
+      return combined;
+    }
+  }
+
+  const sliced = normalized.slice(0, maxChars - 1);
+  const lastSpace = sliced.lastIndexOf(" ");
+  const cleanCut = lastSpace > 80 ? sliced.slice(0, lastSpace) : sliced;
+  return `${cleanCut.replace(/[,;:\-–—]+$/, "").trim()}...`;
 }
 
 /**
@@ -199,7 +231,9 @@ Analise a matéria acima e retorne o JSON estruturado conforme o schema.`;
             aprovado: true,
             editoria: matchedCategory,
             titulo_radio: parsed.titulo_radio || article.title,
-            lead_radiofonico: parsed.lead_radiofonico || article.contentSnippet,
+            lead_radiofonico: trimToShortRadioLead(
+              parsed.lead_radiofonico || article.contentSnippet
+            ),
           },
           needsReview: false,
         };
@@ -234,10 +268,12 @@ Analise a matéria acima e retorne o JSON estruturado conforme o schema.`;
     };
   }
 
-  const cleanLead =
+  const rawFallbackLead =
     article.contentSnippet && article.contentSnippet.length > 35
       ? article.contentSnippet
-      : `${article.title}. Matéria capturada de ${article.sourceName} para conferência da bancada antes da locução ao vivo.`;
+      : `${article.title}. Matéria capturada de ${article.sourceName} para conferência da bancada.`;
+
+  const cleanLead = trimToShortRadioLead(rawFallbackLead);
 
   return {
     synthesis: {
