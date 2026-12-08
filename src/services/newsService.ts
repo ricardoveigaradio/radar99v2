@@ -456,6 +456,49 @@ export async function saveNewsItems(items: NewsItem[]): Promise<number> {
 }
 
 /**
+ * Atualiza (sobrescreve) uma matéria existente após reprocessamento pela IA
+ */
+export async function upsertNewsItem(item: NewsItem): Promise<void> {
+  const adminDb = getAdminDb();
+  if (adminDb) {
+    try {
+      await adminDb.collection("news").doc(item.id).set(item, { merge: true });
+      return;
+    } catch (error) {
+      console.error("[newsService] Erro Firestore em upsertNewsItem:", error);
+    }
+  }
+
+  const db = readLocalDb();
+  const idx = db.news.findIndex((n) => n.id === item.id);
+  if (idx >= 0) {
+    db.news[idx] = item;
+  } else {
+    db.news.unshift(item);
+  }
+  writeLocalDb(db);
+}
+
+/**
+ * Remove uma matéria descartada pela IA (ex: matérias policiais antigas capturadas no fallback)
+ */
+export async function deleteNewsItem(id: string): Promise<void> {
+  const adminDb = getAdminDb();
+  if (adminDb) {
+    try {
+      await adminDb.collection("news").doc(id).delete();
+      return;
+    } catch (error) {
+      console.error("[newsService] Erro Firestore em deleteNewsItem:", error);
+    }
+  }
+
+  const db = readLocalDb();
+  db.news = db.news.filter((n) => n.id !== id);
+  writeLocalDb(db);
+}
+
+/**
  * Registra o log de sincronização e obtém o último log para alertas de Login Wall
  */
 export async function saveSyncLog(log: SyncLog): Promise<void> {

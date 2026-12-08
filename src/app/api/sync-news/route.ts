@@ -4,14 +4,22 @@ import {
   getNews,
   isArticleAlreadySaved,
   saveNewsItems,
+  upsertNewsItem,
+  deleteNewsItem,
   saveSyncLog,
   updateSourceStatus,
   createUrlHashId,
 } from "@/services/newsService";
 import { runResilientScraper } from "@/lib/scraper";
+import { fetchFullArticleText } from "@/lib/scraper/articleFetcher";
 import { isWithinLastFiveDays } from "@/lib/scraper/dateFilter";
 import { synthesizeArticleForRadio } from "@/lib/ai/geminiClient";
-import type { EditorialCategory, NewsItem, SyncLog } from "@/types";
+import type {
+  EditorialCategory,
+  NewsItem,
+  RawScrapedArticle,
+  SyncLog,
+} from "@/types";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -20,7 +28,10 @@ export async function POST() {
   const startedAt = new Date().toISOString();
 
   try {
-    const allSources = await getSources();
+    const [allSources, existingNews] = await Promise.all([
+      getSources(),
+      getNews(),
+    ]);
     const activeSources = allSources.filter((s) => s.active);
 
     const scrapeSummary = await runResilientScraper(activeSources);
@@ -36,9 +47,58 @@ export async function POST() {
       })
     );
 
-    // Filtrar candidatos inéditos e dentro dos últimos 5 dias (AC 2.2 e AC 2.4)
-    const unseenArticles = [];
-    let discardedCount = 0;
+    // 1. Reprocessar cards antigos marcados com needs_review: true usando leitura completa + Gemini real
+    const staleReviewItems = existingNews
+      .filter((item) => item.needs_review === true)
+      .slice(0, 8);
+
+    let reprocessedCount = 0;
+    let removedOffTopicCount = 0;
+
+    if (staleReviewItems.length > 0) {
+      await Promise.allSettled(
+        staleReviewItems.map(async (staleItem) => {
+          const fullBody = await fetchFullArticleText(
+            staleItem.source_url,
+            staleItem.radio_lead || staleItem.title
+          );
+
+          const candidate: RawScrapedArticle = {
+            title: staleItem.title,
+            link: staleItem.source_url,
+            pubDate: staleItem.published_at,
+            contentSnippet: fullBody,
+            sourceName: staleItem.source_name,
+            sourceId: staleItem.id,
+          };
+
+          const { synthesis, needsReview } = await synthesizeArticleForRadio(
+            candidate
+          );
+
+          if (!synthesis.aprovado || synthesis.editoria === "Descartar") {
+            await deleteNewsItem(staleItem.id);
+            removedOffTopicCount++;
+            return;
+          }
+
+          if (!needsReview) {
+            await upsertNewsItem({
+              ...staleItem,
+              radio_headline: synthesis.titulo_radio,
+              radio_lead: synthesis.lead_radiofonico,
+              category: synthesis.editoria as EditorialCategory,
+              needs_review: false,
+            });
+            reprocessedCount++;
+          }
+        })
+      );
+    }
+
+    // 2. Filtrar candidatos inéditos e dentro dos últimos 5 dias (AC 2.2 e AC 2.4)
+    const unseenArticles: RawScrapedArticle[] = [];
+    let discardedCount = removedOffTopicCount;
 
     for (const raw of scrapeSummary.articles) {
       if (!isWithinLastFiveDays(raw.pubDate)) {
@@ -58,13 +118,22 @@ export async function POST() {
       }
     }
 
+    // 3. Ler o conteúdo completo de cada matéria nova e sintetizar com o Gemini em paralelo
     const approvedItems: NewsItem[] = [];
     const capturedAtIso = new Date().toISOString();
 
     const synthesisResults = await Promise.allSettled(
       unseenArticles.map(async (candidate) => {
-        const result = await synthesizeArticleForRadio(candidate);
-        return { candidate, ...result };
+        const fullArticleBody = await fetchFullArticleText(
+          candidate.link,
+          candidate.contentSnippet
+        );
+        const enrichedCandidate: RawScrapedArticle = {
+          ...candidate,
+          contentSnippet: fullArticleBody,
+        };
+        const result = await synthesizeArticleForRadio(enrichedCandidate);
+        return { candidate: enrichedCandidate, ...result };
       })
     );
 
@@ -76,10 +145,7 @@ export async function POST() {
 
       const { candidate, synthesis, needsReview } = settled.value;
 
-      if (
-        !synthesis.aprovado ||
-        synthesis.editoria === "Descartar"
-      ) {
+      if (!synthesis.aprovado || synthesis.editoria === "Descartar") {
         discardedCount++;
         continue;
       }
@@ -122,7 +188,12 @@ export async function POST() {
     const updatedNews = await getNews();
     const updatedSources = await getSources();
 
-    const toastMessage = `Varredura concluída: ${addedCount} novas matérias adicionadas (${scrapeSummary.errors.length} fontes inacessíveis)`;
+    const extras: string[] = [];
+    if (reprocessedCount > 0) extras.push(`${reprocessedCount} reescritas pela IA`);
+    if (removedOffTopicCount > 0) extras.push(`${removedOffTopicCount} fora de pauta removidas`);
+    const extraSuffix = extras.length > 0 ? ` • ${extras.join(", ")}` : "";
+
+    const toastMessage = `Varredura concluída: ${addedCount} novas matérias adicionadas${extraSuffix} (${scrapeSummary.errors.length} fontes inacessíveis)`;
 
     return NextResponse.json({
       ok: true,
@@ -142,4 +213,3 @@ export async function POST() {
     );
   }
 }
-

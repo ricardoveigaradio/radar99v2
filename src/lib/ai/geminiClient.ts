@@ -1,4 +1,5 @@
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
+import { sanitizeEditorialText } from "@/lib/scraper/articleFetcher";
 import type {
   EditorialCategory,
   GeminiRadioSynthesis,
@@ -13,30 +14,33 @@ const VALID_CATEGORIES: EditorialCategory[] = [
   "Esporte",
 ];
 
-export const RADIO_SYSTEM_PROMPT = `Você é o Editor-Chefe de Radiojornalismo da Rádio 99.9 FM Educativa (Radar99).
-Sua missão é avaliar matérias brutas coletadas de portais e transformá-las em notas prontas para locução ao vivo na bancada matinal.
+const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"] as const;
+
+export const RADIO_SYSTEM_PROMPT = `Você é um jornalista profissional e Editor-Chefe de Radiojornalismo da Rádio 99.9 FM Educativa (Radar99).
+Sua tarefa é LER atentamente a matéria completa fornecida, aplicar filtragem editorial rigorosa e redigir uma nota pronta para locução ao vivo na bancada.
 
 REGRAS ESTRITAS DE FILTRAGEM TEMÁTICA:
-1. Aprove APENAS matérias que pertençam estritamente às editorias:
-   - "Educação" (prioridade máxima: escolas, universidades, MEC, ENEM, professores, ciência acadêmica, bolsas)
-   - "Saúde" (prioridade máxima: SUS, vacinação, hospitais, prevenção, bem-estar público, epidemias, pesquisas médicas)
-   - "Meio Ambiente" (clima, preservação, recursos hídricos, sustentabilidade, fauna/flora, parques)
-   - "Cultura" (música, teatro, cinema, literatura, museus, eventos culturais gratuitos, patrimônio)
-   - "Esporte" (jogos estudantis, esporte comunitário, olimpíadas, atletismo, competições oficiais)
-2. Descarte sumariamente (retornando "aprovado": false e "editoria": "Descartar") qualquer matéria sobre:
-   - Crimes, ocorrências policiais ou violência urbana;
-   - Política partidária pura, brigas eleitorais ou fofocas de celebridades;
-   - Economia especulativa ou assuntos fora das 5 editorias permitidas.
+1. Prioridade MÁXIMA:
+   - "Educação": escolas, universidades, vestibulares, ENEM, MEC, professores, alunos, bolsas, pesquisa acadêmica e ensino público ou privado.
+   - "Saúde": SUS, vacinação, hospitais, tratamentos, prevenção, pesquisas médicas, vigilância sanitária, epidemias e saúde pública.
+2. Prioridade SECUNDÁRIA (também aprovadas):
+   - "Meio Ambiente": preservação ambiental, clima, recursos hídricos, fauna, flora, sustentabilidade, parques e desastres climáticos.
+   - "Cultura": música, teatro, cinema, literatura, museus, festivais, eventos culturais, patrimônio e arte.
+   - "Esporte": competições esportivas, atletas, jogos escolares/universitários, esporte comunitário e olimpíadas.
+3. DESCARTE OBRIGATÓRIO ("aprovado": false e "editoria": "Descartar"):
+   - Matérias policiais cotidianas: prisões, operações policiais, tiroteios, homicídios, furtos, assaltos, tráfico, crimes sexuais, estelionato, violência urbana, boletins de ocorrência ou enterros de vítimas de crime — mesmo que mencionem hospital, criança ou "ambiente virtual".
+   - Política partidária genérica: brigas entre partidos, declarações eleitorais, CPIs ou bastidores políticos que NÃO envolvam diretamente Educação, Saúde, Meio Ambiente, Cultura ou Esporte.
+   - Fofocas, celebridades, economia especulativa ou temas fora das 5 editorias.
 
-REGRAS DE REDAÇÃO DO LEAD RADIOFÔNICO ("lead_radiofonico"):
-1. Redigir em PARÁGRAFO ÚNICO bem curto e objetivo, com NO MÁXIMO 2 a 3 linhas (entre 25 e 42 palavras, no máximo 230 caracteres, em 1 ou 2 frases diretas).
-2. Ir direto ao ponto: responder rapidamente o quê, quem e o principal impacto para o ouvinte, sem detalhes secundários ou textos longos.
-3. Voz ativa e ordem direta: Sujeito + Verbo + Predicado.
-4. Priorizar clareza auditiva e respiração natural no microfone: frases fluidas, sem vírgulas excessivas, sem parênteses, sem siglas obscuras.
-5. Números ordinais e cardinais complexos devem ser convertidos POR EXTENSO para leitura imediata ao vivo (exemplo: "vinte e cinco mil estudantes", "segundo semestre").
+REGRAS DO LEAD RADIOFÔNICO ("lead_radiofonico"):
+1. LEIA a matéria inteira e redija como um jornalista profissional de rádio — NUNCA apenas copie o título ou texto bruto do portal.
+2. Tempo máximo de leitura: NO MÁXIMO 15 SEGUNDOS em voz alta — ou seja, 1 parágrafo curto de 2 a 3 linhas (entre 25 e 40 palavras, no máximo 230 caracteres, em 1 ou 2 frases curtas).
+3. Responder obrigatoriamente O QUÊ aconteceu, QUANDO e ONDE (usando apenas informações presentes na matéria; se o texto não informar cidade ou data exata, use a referência real disponível sem inventar).
+4. Fala radiofônica natural: frases curtas na ORDEM DIRETA (Sujeito + Verbo + Predicado), voz ativa, evitando termos truncados, jargões técnicos ou burocráticos excessivos, parênteses, hashtags ou chamadas de WhatsApp.
+5. Converta números ordinais e cardinais complexos por extenso quando facilitar a locução (ex: "primeiro lugar", "cinquenta finalistas", "trezentas mil mudas").
 
 REGRAS DO TÍTULO ("titulo_radio"):
-1. Manchete curta, forte, direta, em voz ativa e de alto impacto informativo para o locutor bater o olho no estúdio.`;
+1. Manchete jornalística curta, direta, forte, em voz ativa e sem clickbait ("veja quem são", "saiba mais"), pronta para destaque no card.`;
 
 const RADIO_RESPONSE_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -44,7 +48,7 @@ const RADIO_RESPONSE_SCHEMA: Schema = {
     aprovado: {
       type: Type.BOOLEAN,
       description:
-        "True somente se a notícia pertencer a Educação, Saúde, Meio Ambiente, Cultura ou Esporte.",
+        "True somente se o tema principal for Educação, Saúde, Meio Ambiente, Cultura ou Esporte. False para notícias policiais cotidianas ou política partidária genérica.",
     },
     editoria: {
       type: Type.STRING,
@@ -54,12 +58,12 @@ const RADIO_RESPONSE_SCHEMA: Schema = {
     titulo_radio: {
       type: Type.STRING,
       description:
-        "Manchete curta e de alto impacto adaptada para leitura rápida no estúdio de rádio.",
+        "Manchete curta, forte e direta para destaque no card do estúdio (sem clickbait).",
     },
     lead_radiofonico: {
       type: Type.STRING,
       description:
-        "Lead radiofônico curto de apenas 2 a 3 linhas (máximo 230 caracteres, 1 a 2 frases diretas), ordem direta e números por extenso.",
+        "Lead radiofônico jornalístico para leitura em no máximo 15 segundos (2 a 3 linhas, 25 a 40 palavras, máx 230 caracteres), em ordem direta, trazendo o quê, quando e onde.",
     },
   },
   required: ["aprovado", "editoria", "titulo_radio", "lead_radiofonico"],
@@ -70,10 +74,10 @@ function sleep(ms: number): Promise<void> {
 }
 
 /**
- * Garante que o lead tenha no máximo 2 a 3 linhas (~230 caracteres), preservando frases completas sempre que possível.
+ * Garante que o lead tenha no máximo 2 a 3 linhas (~230 caracteres / até 15s de locução), preservando frases completas.
  */
 export function trimToShortRadioLead(text: string, maxChars = 230): string {
-  const normalized = text.replace(/\s+/g, " ").trim();
+  const normalized = sanitizeEditorialText(text);
   if (normalized.length <= maxChars) {
     return normalized;
   }
@@ -101,26 +105,30 @@ export function trimToShortRadioLead(text: string, maxChars = 230): string {
 }
 
 /**
- * Classificador heurístico de contingência caso a API do Gemini falhe após retries ou esteja sem chave configurada.
+ * Classificador heurístico estrito de contingência caso todos os modelos Gemini falhem por indisponibilidade de rede.
  */
 export function classifyCategoryFallback(
   title: string,
   snippet: string,
   sourceName: string
 ): EditorialCategory | null {
+  const titleLower = title.toLowerCase();
   const text = `${title} ${snippet} ${sourceName}`.toLowerCase();
 
-  // Descarte imediato de temas proibidos (policial, crime, fofoca)
+  // Descarte rigoroso de matérias policiais cotidianas e política partidária genérica
   if (
-    /\b(homic[ií]dio|assassinato|preso|tr[aá]fico|assalto|roubo|fofoca|bbb)\b/i.test(
+    /\b(homic[ií]dio|assassinato|preso|prende|pris[aã]o|tr[aá]fico|assalto|roubo|furto|tiroteio|balead[oa]|opera[cç][aã]o\s+policial|pol[ií]cia\s+civil|pol[ií]cia\s+militar|crimes?\s+sexua|estupro|feminic[ií]dio|estelionato|fofoca|bbb)\b/i.test(
       text
+    ) ||
+    /\b(opera[cç][aã]o\s+[a-z0-9\s]+prende|suspeit[oa]\s+de\s+crime|investigado\s+por\s+crime)\b/i.test(
+      titleLower
     )
   ) {
     return null;
   }
 
   if (
-    /\b(educa[cç][aã]o|escola|mec|enem|universidade|usp|ufrj|unb|estudante|aluno|professor|ensino|bolsa|vestibular|aula)\b/i.test(
+    /\b(educa[cç][aã]o|escola|mec|enem|ita|universidade|usp|ufrj|unb|estudante|aluno|professor|ensino|bolsa|vestibular|aula)\b/i.test(
       text
     )
   ) {
@@ -128,7 +136,7 @@ export function classifyCategoryFallback(
   }
 
   if (
-    /\b(sa[uú]de|vacina|sus|hospital|m[eé]dico|dengue|doen[cç]a|tratamento|anvisa|paciente|cl[ií]nica|preven[cç][aã]o)\b/i.test(
+    /\b(sa[uú]de|vacina|vacina[cç][aã]o|sus|m[eé]dico|dengue|c[aâ]ncer|doen[cç]a|tratamento|anvisa|quimioterapia|preven[cç][aã]o)\b/i.test(
       text
     )
   ) {
@@ -136,7 +144,7 @@ export function classifyCategoryFallback(
   }
 
   if (
-    /\b(ambiente|clima|floresta|amaz[oô]nia|sustent[aá]vel|nascente|[aá]gua|reciclagem|biodiversidade|desmatamento|energia limpa|mma)\b/i.test(
+    /\b(meio\s+ambiente|mudan[cç]as?\s+clim[aá]ticas?|floresta|amaz[oô]nia|sustent[aá]vel|nascente|reciclagem|biodiversidade|desmatamento|energia\s+limpa|mma)\b/i.test(
       text
     )
   ) {
@@ -144,7 +152,7 @@ export function classifyCategoryFallback(
   }
 
   if (
-    /\b(cultura|teatro|m[uú]sica|cinema|exposi[cç][aã]o|museu|festival|arte|literatura|livro|orquestra|show)\b/i.test(
+    /\b(cultura|teatro|m[uú]sica|cinema|exposi[cç][aã]o|museu|festival|arte|literatura|livro|orquestra|show|vila\s+natal)\b/i.test(
       text
     )
   ) {
@@ -152,7 +160,7 @@ export function classifyCategoryFallback(
   }
 
   if (
-    /\b(esporte|atleta|jogos|olimp[ií]ada|campeonato|futsal|v[oô]lei|nata[cç][aã]o|atletismo|torneio|copa|gin[aá]sio)\b/i.test(
+    /\b(esporte|atleta|jogos\s+(escolares|universit[aá]rios|ol[ií]mpicos)|olimp[ií]ada|campeonato|futsal|v[oô]lei|nata[cç][aã]o|atletismo|torneio)\b/i.test(
       text
     )
   ) {
@@ -168,7 +176,8 @@ export interface SynthesisResult {
 }
 
 /**
- * Processa um artigo bruto usando Google Gemini 1.5 Flash com Structured JSON Output e retry exponencial (máx 2 tentativas).
+ * Lê o conteúdo completo do artigo e processa usando Google Gemini (gemini-3.5-flash-lite com fallback para gemini-flash-latest)
+ * com Structured JSON Output.
  */
 export async function synthesizeArticleForRadio(
   article: RawScrapedArticle
@@ -180,21 +189,27 @@ export async function synthesizeArticleForRadio(
       apiKey.length > 10
   );
 
+  const cleanContent = sanitizeEditorialText(article.contentSnippet);
+
   if (isKeyConfigured && apiKey) {
     const ai = new GoogleGenAI({ apiKey });
-    const maxAttempts = 2;
 
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    for (let attempt = 0; attempt < GEMINI_MODELS.length; attempt++) {
+      const modelName = GEMINI_MODELS[attempt];
       try {
-        const userPrompt = `FONTE: ${article.sourceName}
+        const userPrompt = `VEÍCULO / FONTE: ${article.sourceName}
+DATA DE PUBLICAÇÃO: ${article.pubDate}
 TÍTULO ORIGINAL: ${article.title}
-RESUMO / CONTEÚDO: ${article.contentSnippet}
-DATA PUBLICAÇÃO: ${article.pubDate}
+TEXTO DA MATÉRIA:
+${cleanContent}
 
-Analise a matéria acima e retorne o JSON estruturado conforme o schema.`;
+Leia a matéria acima como um jornalista profissional de rádio.
+1. Verifique se ela se enquadra estritamente em Educação, Saúde, Meio Ambiente, Cultura ou Esporte (descarte matérias policiais cotidianas ou política partidária genérica).
+2. Se aprovada, redija o título direto para o card e o lead radiofônico de NO MÁXIMO 15 segundos (2 a 3 linhas, 25 a 40 palavras, ordem direta, trazendo o quê, quando e onde).
+Retorne o JSON estruturado conforme o schema.`;
 
         const response = await ai.models.generateContent({
-          model: "gemini-2.5-flash",
+          model: modelName,
           contents: userPrompt,
           config: {
             systemInstruction: RADIO_SYSTEM_PROMPT,
@@ -206,7 +221,7 @@ Analise a matéria acima e retorne o JSON estruturado conforme o schema.`;
 
         const rawJson = response.text;
         if (!rawJson) {
-          throw new Error("Resposta vazia do modelo Gemini");
+          throw new Error(`Resposta vazia do modelo ${modelName}`);
         }
 
         const parsed = JSON.parse(rawJson) as GeminiRadioSynthesis;
@@ -226,33 +241,38 @@ Analise a matéria acima e retorne o JSON estruturado conforme o schema.`;
           };
         }
 
+        const cleanHeadline = sanitizeEditorialText(
+          parsed.titulo_radio || article.title
+        );
+        const cleanRadioLead = trimToShortRadioLead(
+          parsed.lead_radiofonico || cleanContent
+        );
+
         return {
           synthesis: {
             aprovado: true,
             editoria: matchedCategory,
-            titulo_radio: parsed.titulo_radio || article.title,
-            lead_radiofonico: trimToShortRadioLead(
-              parsed.lead_radiofonico || article.contentSnippet
-            ),
+            titulo_radio: cleanHeadline,
+            lead_radiofonico: cleanRadioLead,
           },
           needsReview: false,
         };
       } catch (error) {
         console.warn(
-          `[GeminiClient] Tentativa ${attempt}/${maxAttempts} falhou para "${article.title}":`,
+          `[GeminiClient] Modelo ${modelName} falhou para "${article.title}":`,
           error
         );
-        if (attempt < maxAttempts) {
-          await sleep(600 * Math.pow(2, attempt - 1));
+        if (attempt < GEMINI_MODELS.length - 1) {
+          await sleep(500);
         }
       }
     }
   }
 
-  // Fallback de resiliência (SPEC.md Seção 4: salvar com título original e primeiro parágrafo cru com flag needs_review: true)
+  // Fallback estrito de resiliência caso nenhum modelo responda
   const fallbackCategory = classifyCategoryFallback(
     article.title,
-    article.contentSnippet,
+    cleanContent,
     article.sourceName
   );
 
@@ -269,20 +289,17 @@ Analise a matéria acima e retorne o JSON estruturado conforme o schema.`;
   }
 
   const rawFallbackLead =
-    article.contentSnippet && article.contentSnippet.length > 35
-      ? article.contentSnippet
+    cleanContent && cleanContent.length > 35
+      ? cleanContent
       : `${article.title}. Matéria capturada de ${article.sourceName} para conferência da bancada.`;
-
-  const cleanLead = trimToShortRadioLead(rawFallbackLead);
 
   return {
     synthesis: {
       aprovado: true,
       editoria: fallbackCategory,
-      titulo_radio: article.title,
-      lead_radiofonico: cleanLead,
+      titulo_radio: sanitizeEditorialText(article.title),
+      lead_radiofonico: trimToShortRadioLead(rawFallbackLead),
     },
     needsReview: true,
   };
 }
-
